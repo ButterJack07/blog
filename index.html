@@ -372,7 +372,10 @@ const defaultLinks = [
   {id:'1',title:'M-Helper',url:'https://butterjack07.github.io/MemoryHelper/MHelper.html',desc:'思政辅助背诵助手',icon:'📖',cat:'其他'},
   {id:'2',title:'NJUti',url:'https://butterjack07.github.io/play/njuti.html',desc:'测测你和南京大学什么专业最有缘吧',icon:'🎓',cat:'其他'},
   {id:'3',title:'The World',url:'https://butterjack07.github.io/theworld',desc:'模拟文明经营游戏',icon:'🌍',cat:'其他'},
+  {id:'4',title:'The World 联机版',url:'http://121.199.161.5/theworld-pk-test/',desc:'多人联机文明经营游戏',icon:'🌐',cat:'其他'},
+  {id:'5',title:'卡牌效应',url:'https://butterjack07.github.io/Gridvane/',desc:'卡牌游戏',icon:'🃏',cat:'其他'},
   {id:'10',title:'JSONL可视化编辑器',url:'https://butterjack07.github.io/jsonl-editor-vsc',desc:'VsCode插件',icon:'🏷️',cat:'工具'},
+  {id:'11',title:'MV Studio',url:'https://butterjack07.github.io/mvstudio/',desc:'滚动歌词歌曲MV生成器',icon:'🎬',cat:'工具'},
 ]
 const STORAGE_LINKS = 'blog_links'
 
@@ -401,7 +404,14 @@ let vizRaf = null
 
 // ====== STORAGE ======
 function loadLinks(){
-  try{const s=localStorage.getItem(STORAGE_LINKS);if(s)return JSON.parse(s)}catch{}
+  try{
+    const s=localStorage.getItem(STORAGE_LINKS)
+    if(s){
+      const saved=JSON.parse(s)
+      const savedIds=new Set(saved.map(l=>l.id))
+      return [...saved,...defaultLinks.filter(l=>!savedIds.has(l.id))]
+    }
+  }catch{}
   return defaultLinks
 }
 function saveLinks(){localStorage.setItem(STORAGE_LINKS,JSON.stringify(links))}
