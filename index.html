@@ -404,6 +404,7 @@ let notebooks = loadNotebooks()
 const GH_REPO='ButterJack07/blog'
 let ghToken=localStorage.getItem('blog_gh_token')||''
 let syncTimer, lastSyncMsg=''
+const librarySyncState={dirty:false,syncing:false}
 function b64(str){return btoa(unescape(encodeURIComponent(str)))}
 
 function requireAuth(){
@@ -442,17 +443,24 @@ function logoutGhToken(){
   localStorage.removeItem('blog_gh_token')
   renderShelf()
 }
-async function ghPutJSON(path,obj,msg){
+async function ghPutJSON(path,getObj,msg){
   const token=ghToken
   if(!token)throw new Error('未验证 GitHub Token')
   const api=`https://api.github.com/repos/${GH_REPO}/contents/${encodeURI(path)}`
   const headers={Authorization:`token ${token}`,'Content-Type':'application/json'}
-  let sha
-  const r0=await fetch(api,{headers:{Authorization:`token ${token}`}})
-  if(r0.ok)sha=(await r0.json()).sha
-  const content=b64(JSON.stringify(obj,null,2)+'\n')
-  const r=await fetch(api,{method:'PUT',headers,body:JSON.stringify({message:msg,content,sha})})
-  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.message||('HTTP '+r.status))}
+  for(let attempt=0;attempt<4;attempt++){
+    let sha
+    const r0=await fetch(api,{headers:{Authorization:`token ${token}`}})
+    if(r0.ok)sha=(await r0.json()).sha
+    const content=b64(JSON.stringify(getObj(),null,2)+'\n')
+    const r=await fetch(api,{method:'PUT',headers,body:JSON.stringify({message:msg,content,sha})})
+    if(r.ok)return
+    const e=await r.json().catch(()=>({}))
+    const conflict=r.status===409||r.status===422||/does not match|already exists/i.test(e.message||'')
+    if(conflict&&attempt<3){await new Promise(rs=>setTimeout(rs,300*(attempt+1)));continue}
+    throw new Error(e.message||('HTTP '+r.status))
+  }
+  throw new Error('同步冲突，重试多次仍失败，请稍后再试')
 }
 function setSyncStatus(msg,err){
   lastSyncMsg=msg
@@ -468,11 +476,19 @@ function scheduleSync(){
 async function syncLibraryNow(){
   if(!ghToken){setSyncStatus('未验证，仅保存在本地',true);return}
   clearTimeout(syncTimer)
+  const st=librarySyncState
+  st.dirty=true
+  if(st.syncing)return
+  st.syncing=true
   setSyncStatus('☁ 同步中...')
   try{
-    await ghPutJSON('library.json',notebooks,'同步知识库')
+    while(st.dirty){
+      st.dirty=false
+      await ghPutJSON('library.json',()=>notebooks,'同步知识库')
+    }
     setSyncStatus('✅ 已同步到线上 '+new Date().toLocaleTimeString())
-  }catch(e){setSyncStatus('❌ 同步失败：'+e.message,true)}
+  }catch(e){st.dirty=false;setSyncStatus('❌ 同步失败：'+e.message,true)}
+  finally{st.syncing=false}
 }
 
 // ====== STATE ======
@@ -825,6 +841,7 @@ function renderMusic(){
 // ====== 网易云音乐（官方外链 iframe）======
 const STORAGE_NC='blog_nc'
 let neteaseSyncTimer, lastNeteaseMsg=''
+const neteaseSyncState={dirty:false,syncing:false}
 function loadNetease(){try{const s=localStorage.getItem(STORAGE_NC);if(s)return JSON.parse(s)}catch{}return []}
 function saveNetease(){
   localStorage.setItem(STORAGE_NC,JSON.stringify(neteaseSongs))
@@ -833,11 +850,19 @@ function saveNetease(){
 async function syncNeteaseNow(){
   clearTimeout(neteaseSyncTimer)
   if(!ghToken){setNeteaseStatus('未验证，仅保存在本地',true);return}
+  const st=neteaseSyncState
+  st.dirty=true
+  if(st.syncing)return
+  st.syncing=true
   setNeteaseStatus('☁ 同步中...')
   try{
-    await ghPutJSON('netease.json',neteaseSongs,'同步网易云音乐列表')
+    while(st.dirty){
+      st.dirty=false
+      await ghPutJSON('netease.json',()=>neteaseSongs,'同步网易云音乐列表')
+    }
     setNeteaseStatus('✅ 已同步到线上 '+new Date().toLocaleTimeString())
-  }catch(e){setNeteaseStatus('❌ 同步失败：'+e.message,true)}
+  }catch(e){st.dirty=false;setNeteaseStatus('❌ 同步失败：'+e.message,true)}
+  finally{st.syncing=false}
 }
 function setNeteaseStatus(msg,err){lastNeteaseMsg=msg;const el=document.getElementById('neteaseStatus');if(el){el.textContent=msg;el.style.color=err?'#ef4444':'#9ca3af'}}
 async function initNetease(){
