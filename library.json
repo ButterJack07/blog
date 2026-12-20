@@ -1,0 +1,37 @@
+[
+  {
+    "id": "n1",
+    "title": "我的笔记",
+    "desc": "",
+    "color": "linear-gradient(135deg,#dbeafe,#eef2ff)",
+    "chapters": []
+  },
+  {
+    "id": "music-chat",
+    "title": "音乐聊一聊",
+    "desc": "关于音乐创作与思考的随笔",
+    "color": "linear-gradient(135deg,#fce7f3,#fbcfe8)",
+    "chapters": [
+      {
+        "id": "ch-music-chat-1-1",
+        "title": "【音乐聊一聊01】先有词还是先有曲？",
+        "content": "我想很多人都思考过这个问题，一个音乐人写歌到底是先有曲子还是先有词？其实这个问题是回答是非常分化的，对于同一个创作者的不同时期、不同心境、不同的歌曲答案可能都是不一样的。\n\n对于我来说，",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "music-chew",
+    "title": "歌曲嚼一嚼",
+    "desc": "逐首拆解歌曲的歌词与故事",
+    "color": "linear-gradient(135deg,#fef3c7,#fde68a)",
+    "chapters": [
+      {
+        "id": "ch-music-chew-1-1",
+        "title": "【歌曲嚼一嚼01】旋律日记",
+        "content": "本栏目的第一首歌，我们来聊《舞台》中的《旋律日记》这首歌。\n想必各位都是通过迎新晚会的舞台了解这首歌的，其实这首歌挺适合拿出来和大家唠一唠的。\n从最开始到最终，这首歌有三个版本的歌词，其实都是我为了不同的呈现效果修改的，个人来看都有自己的风味。",
+        "order": 1
+      }
+    ]
+  }
+]
