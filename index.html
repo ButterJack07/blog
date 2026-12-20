@@ -478,6 +478,7 @@ async function syncLibraryNow(){
 // ====== STATE ======
 let links = loadLinks()
 let tracks = []
+let neteaseSongs = loadNetease()
 let currentTrackIdx = 0
 let lyrics = []
 let activeLyricIdx = -1
@@ -741,6 +742,7 @@ function addLink(){
 
 // ====== MUSIC ======
 async function initMusic(){
+  await initNetease()
   const container=document.getElementById('musicContent')
   if(tracks.length>0){renderMusic();return}
   container.innerHTML='<div class="loading"><div class="spinner"></div><span>加载音乐列表...</span></div>'
@@ -812,11 +814,87 @@ function renderMusic(){
     `:`<h3 style="margin-top:0;margin-bottom:16px;font-size:1.1rem">歌曲列表</h3>
     <div class="playlist" id="playlist"></div>`}
     </div>
+    ${neteaseSectionHTML()}
   `
   renderPlaylist()
   bindMusicEvents()
   if(musicView==='player'&&lyrics.length)renderLyricsCache()
   if(showUpload)bindUploadEvents()
+}
+
+// ====== 网易云音乐（官方外链 iframe）======
+const STORAGE_NC='blog_nc'
+let neteaseSyncTimer, lastNeteaseMsg=''
+function loadNetease(){try{const s=localStorage.getItem(STORAGE_NC);if(s)return JSON.parse(s)}catch{}return []}
+function saveNetease(){
+  localStorage.setItem(STORAGE_NC,JSON.stringify(neteaseSongs))
+  if(ghToken){clearTimeout(neteaseSyncTimer);setNeteaseStatus('⏳ 待同步...');neteaseSyncTimer=setTimeout(syncNeteaseNow,800)}
+}
+async function syncNeteaseNow(){
+  clearTimeout(neteaseSyncTimer)
+  if(!ghToken){setNeteaseStatus('未验证，仅保存在本地',true);return}
+  setNeteaseStatus('☁ 同步中...')
+  try{
+    await ghPutJSON('netease.json',neteaseSongs,'同步网易云音乐列表')
+    setNeteaseStatus('✅ 已同步到线上 '+new Date().toLocaleTimeString())
+  }catch(e){setNeteaseStatus('❌ 同步失败：'+e.message,true)}
+}
+function setNeteaseStatus(msg,err){lastNeteaseMsg=msg;const el=document.getElementById('neteaseStatus');if(el){el.textContent=msg;el.style.color=err?'#ef4444':'#9ca3af'}}
+async function initNetease(){
+  try{
+    if(localStorage.getItem(STORAGE_NC))return
+    const res=await fetch('netease.json')
+    if(res.ok){const d=await res.json();if(Array.isArray(d)){neteaseSongs=d;localStorage.setItem(STORAGE_NC,JSON.stringify(d))}}
+  }catch{}
+}
+function neteaseSectionHTML(){
+  const rows=neteaseSongs.map((s,i)=>`
+    <div class="card" style="padding:14px;margin-bottom:12px;position:relative">
+      ${isEditMode?`<button class="db" style="display:flex;top:8px;right:8px" onclick="removeNetease(${i})">✕</button>`:''}
+      ${s.title?`<h4 style="font-size:0.9rem;margin-bottom:8px;padding-right:28px">${s.title}</h4>`:''}
+      <iframe frameborder="no" border="0" marginwidth="0" marginheight="0" width="100%" height="${s.type==='playlist'?'430':'86'}" src="//music.163.com/outchain/player?type=${s.type==='playlist'?'0':'2'}&id=${s.nid}&auto=0&height=${s.type==='playlist'?'430':'66'}"></iframe>
+    </div>`).join('')
+  return `<div style="margin-top:36px;border-top:1px solid #eef0f4;padding-top:24px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <h3 style="font-size:1.1rem;margin:0">🎧 网易云音乐</h3>
+      ${isEditMode?'<button class="ab" onclick="showAddNetease()">+ 添加网易云</button>':''}
+    </div>
+    <div id="neteaseStatus" style="font-size:0.75rem;color:#9ca3af;margin-bottom:12px">${lastNeteaseMsg}</div>
+    ${isEditMode&&window._showAddNetease?neteaseFormHTML():''}
+    ${neteaseSongs.length?rows:'<p style="color:#9ca3af;font-size:0.85rem">暂无网易云音乐，编辑模式下可添加单曲或歌单</p>'}
+  </div>`
+}
+function neteaseFormHTML(){
+  return `<div class="card af" style="margin-bottom:16px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input id="ncTitle" placeholder="标题（可选）" style="flex:1;min-width:140px">
+      <select id="ncType" style="padding:8px;border-radius:8px;border:1px solid #e5e7eb"><option value="song">单曲</option><option value="playlist">歌单</option></select>
+      <input id="ncId" placeholder="网易云数字 ID" style="flex:1;min-width:150px">
+      <button class="ab" onclick="addNetease()">添加</button>
+      <button class="btn-ghost" onclick="hideAddNetease()">取消</button>
+    </div>
+    <div style="color:#9ca3af;font-size:0.75rem;margin-top:8px">ID 取自链接，例如 https://music.163.com/#/song?id=123456 中的 123456；歌单同理取 id</div>
+  </div>`
+}
+function showAddNetease(){if(!requireAuth())return;window._showAddNetease=true;renderMusic()}
+function hideAddNetease(){delete window._showAddNetease;renderMusic()}
+function addNetease(){
+  if(!requireAuth())return
+  const title=document.getElementById('ncTitle').value.trim()
+  const type=document.getElementById('ncType').value
+  const nid=document.getElementById('ncId').value.trim()
+  if(!/^\d+$/.test(nid)){alert('请输入纯数字的网易云 ID');return}
+  neteaseSongs.push({title,type,nid})
+  saveNetease()
+  delete window._showAddNetease
+  renderMusic()
+}
+function removeNetease(i){
+  if(!requireAuth())return
+  if(!confirm('删除这条网易云音乐？'))return
+  neteaseSongs.splice(i,1)
+  saveNetease()
+  renderMusic()
 }
 
 function renderLyricsCache(){
