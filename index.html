@@ -793,6 +793,7 @@ async function initMusic(){
       }
     }catch{}
   }
+  appendNeteaseTracks()
   if(tracks.length>0)renderMusic()
   else container.innerHTML='<div class="loading"><span style="color:#9ca3af">暂无音乐</span></div>'
 }
@@ -872,40 +873,70 @@ async function initNetease(){
     if(res.ok){const d=await res.json();if(Array.isArray(d)){neteaseSongs=d;localStorage.setItem(STORAGE_NC,JSON.stringify(d))}}
   }catch{}
 }
-function neteaseCardHTML(s,i){
-  return `<div class="card" style="padding:14px;margin-bottom:10px;position:relative">
-    ${isEditMode?`<button class="db" style="display:flex;top:8px;right:8px" onclick="removeNetease(${i})">✕</button>`:''}
-    ${s.title?`<h4 style="font-size:0.9rem;margin-bottom:8px;padding-right:28px">${s.title}</h4>`:''}
-    <iframe frameborder="no" border="0" marginwidth="0" marginheight="0" width="100%" height="${s.type==='playlist'?'430':'86'}" src="//music.163.com/outchain/player?type=${s.type==='playlist'?'0':'2'}&id=${s.nid}&auto=0&height=${s.type==='playlist'?'430':'66'}"></iframe>
-  </div>`
+const NM_PROXY='https://api.allorigins.win/raw?url='
+function neteaseJson(url){
+  return fetch(NM_PROXY+encodeURIComponent(url)).then(r=>{
+    if(!r.ok)throw new Error('HTTP '+r.status)
+    return r.json()
+  })
+}
+function appendNeteaseTracks(){
+  neteaseSongs.forEach(s=>{
+    tracks.push({id:'nm'+(s.nid||''),title:s.title,artist:'黄油夹克',genre:s.group||'',year:'☁',netease:true,nid:s.nid,coverUrl:s.coverUrl})
+  })
+}
+function refreshTrackList(){
+  tracks=tracks.filter(x=>!x.netease)
+  appendNeteaseTracks()
+  if(currentTrackIdx>=tracks.length)currentTrackIdx=Math.max(0,tracks.length-1)
+  renderMusic()
+}
+async function resolveNeteaseTrack(t,idx){
+  const meta=document.getElementById('musicMeta')
+  try{
+    const j=await neteaseJson(`https://music.163.com/api/song/enhance/player/url?ids=[${t.nid}]&br=320000`)
+    const u=j&&j.data&&j.data[0]&&j.data[0].url
+    if(!u)throw new Error('无可播放音频（可能受版权限制）')
+    t.audioUrl=u.replace(/^http:/,'https:')
+    if(currentTrackIdx!==idx)return
+    audio.src=t.audioUrl
+    audio.load()
+    if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume()
+    audio.play().catch(()=>{})
+  }catch(e){
+    if(meta)meta.textContent='该曲暂不可播放：'+e.message
+    const c=document.getElementById('lyricsScroll')
+    if(c)c.innerHTML='<p style="color:#f87171">加载失败：'+e.message+'</p>'
+  }
+}
+async function loadNeteaseLyrics(track){
+  try{
+    const j=await neteaseJson(`https://music.163.com/api/song/lyric?id=${track.nid}&lv=-1&kv=-1&tv=-1`)
+    renderLyricsList(parseLRC((j&&j.lrc&&j.lrc.lyric)||''))
+  }catch{
+    const c=document.getElementById('lyricsScroll')
+    if(c)c.innerHTML='<p style="color:#d1d5db">暂无歌词</p>'
+  }
 }
 function neteaseSectionHTML(){
-  let body
+  if(!isEditMode)return ''
+  let list
   if(!neteaseSongs.length){
-    body='<p style="color:#9ca3af;font-size:0.85rem">暂无网易云音乐，编辑模式下可添加单曲或歌单</p>'
-  }else if(neteaseSongs.some(s=>s.group)){
-    const groups=[]
-    neteaseSongs.forEach((s,i)=>{
-      const name=s.group||'其他'
-      let grp=groups.find(g=>g.name===name)
-      if(!grp){grp={name,items:[]};groups.push(grp)}
-      grp.items.push({s,i})
-    })
-    body=groups.map(g=>`<div style="margin-bottom:16px">
-      <h4 style="font-size:0.95rem;font-weight:600;color:#6b7280;margin:0 0 8px">${g.name}</h4>
-      ${g.items.map(({s,i})=>neteaseCardHTML(s,i)).join('')}
-    </div>`).join('')
+    list='<p style="color:#9ca3af;font-size:0.85rem">暂无（在下方添加）</p>'
   }else{
-    body=neteaseSongs.map((s,i)=>neteaseCardHTML(s,i)).join('')
+    list=neteaseSongs.map((s,i)=>`<div class="card" style="padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <div style="font-size:0.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.group?`<span style="color:#9ca3af">${s.group}</span> · `:''}${s.title||s.nid}</div>
+      <button class="db" style="position:static;display:flex;flex:none" onclick="removeNetease(${i})">✕</button>
+    </div>`).join('')
   }
-  return `<div style="margin-top:36px;border-top:1px solid #eef0f4;padding-top:24px">
+  return `<div style="margin-top:24px;border-top:1px solid #eef0f4;padding-top:20px">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-      <h3 style="font-size:1.1rem;margin:0">🎧 网易云音乐</h3>
-      ${isEditMode?'<button class="ab" onclick="showAddNetease()">+ 添加网易云</button>':''}
+      <h3 style="font-size:1rem;margin:0">🎧 网易云音乐（管理）</h3>
+      <button class="ab" onclick="showAddNetease()">+ 添加网易云歌曲</button>
     </div>
     <div id="neteaseStatus" style="font-size:0.75rem;color:#9ca3af;margin-bottom:12px">${lastNeteaseMsg}</div>
-    ${isEditMode&&window._showAddNetease?neteaseFormHTML():''}
-    ${body}
+    ${window._showAddNetease?neteaseFormHTML():''}
+    ${list}
   </div>`
 }
 function neteaseFormHTML(){
@@ -933,14 +964,14 @@ function addNetease(){
   neteaseSongs.push({title,group,type,nid})
   saveNetease()
   delete window._showAddNetease
-  renderMusic()
+  refreshTrackList()
 }
 function removeNetease(i){
   if(!requireAuth())return
   if(!confirm('删除这条网易云音乐？'))return
   neteaseSongs.splice(i,1)
   saveNetease()
-  renderMusic()
+  refreshTrackList()
 }
 
 function renderLyricsCache(){
@@ -1115,13 +1146,21 @@ function playTrack(idx){
   if(idx<0||idx>=tracks.length)return
   currentTrackIdx=idx
   const t=tracks[idx]
-  audio.src=baseUrl+t.audioUrl
-  audio.load()
-  if (!vizInitialized) initVisualizer()
-  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume()
-  audio.play()
   lyrics=[]
   activeLyricIdx=-1
+  if(t.netease){
+    audio.crossOrigin='anonymous'
+    audio.removeAttribute('src')
+    audio.load()
+    resolveNeteaseTrack(t,idx)
+  }else{
+    audio.removeAttribute('crossorigin')
+    audio.src=baseUrl+t.audioUrl
+    audio.load()
+    if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume()
+    audio.play()
+  }
+  if(!vizInitialized)initVisualizer()
   if(musicView!=='player'){musicView='player';renderMusic()}
   else updateMusicUI()
   loadLyrics(t)
@@ -1229,45 +1268,45 @@ function findLastIdx(arr,fn){
   return -1
 }
 
+function parseLRC(text){
+  const lines=text.split('\n').filter(Boolean)
+  const reg=/\[(\d{2}):(\d{2})\.(\d{2,3})\]/g
+  const parsed=[]
+  for(const line of lines){
+    const matches=[...line.matchAll(reg)]
+    if(!matches.length)continue
+    const txt=line.replace(reg,'').trim()
+    if(!txt)continue
+    for(const m of matches){
+      const mins=parseInt(m[1]),secs=parseInt(m[2]),ms=parseInt(m[3].padEnd(3,'0'))
+      parsed.push({time:mins*60+secs+ms/1000,text:txt})
+    }
+  }
+  return parsed.sort((a,b)=>a.time-b.time)
+}
+function renderLyricsList(parsed){
+  const container=document.getElementById('lyricsScroll')
+  if(!container)return
+  if(!parsed||!parsed.length){container.innerHTML='<p style="color:#d1d5db">暂无歌词</p>';lyrics=[];activeLyricIdx=-1;return}
+  lyrics=parsed
+  activeLyricIdx=-1
+  container.innerHTML=parsed.map((l,i)=>'<p data-idx="'+i+'" data-time="'+l.time+'"><span class="ts">'+fmtTime(l.time)+'</span>'+l.text+'</p>').join('')
+  container.querySelectorAll('p[data-time]').forEach(p=>{
+    p.addEventListener('click',()=>{audio.currentTime=parseFloat(p.dataset.time)})
+  })
+}
 async function loadLyrics(track){
   lyrics=[]
   activeLyricIdx=-1
   const container=document.getElementById('lyricsScroll')
   if(!container)return
   container.parentElement.scrollTop=0
-  if(!track.lrcUrl){
-    container.innerHTML='<p style="color:#d1d5db">暂无歌词</p>'
-    return
-  }
+  if(track.netease){loadNeteaseLyrics(track);return}
+  if(!track.lrcUrl){container.innerHTML='<p style="color:#d1d5db">暂无歌词</p>';return}
   try{
     const res=await fetch(assetUrl(track.lrcUrl))
     if(!res.ok){container.innerHTML='<p style="color:#d1d5db">暂无歌词</p>';return}
-    const text=await res.text()
-    // try standard LRC format
-    const lines=text.split('\n').filter(Boolean)
-    const parsed=[]
-    const reg=/\[(\d{2}):(\d{2})\.(\d{2,3})\]/g
-    for(const line of lines){
-      const matches=[...line.matchAll(reg)]
-      if(!matches.length)continue
-      const txt=line.replace(reg,'').trim()
-      if(!txt)continue
-      for(const m of matches){
-        const mins=parseInt(m[1]),secs=parseInt(m[2]),ms=parseInt(m[3].padEnd(3,'0'))
-        parsed.push({time:mins*60+secs+ms/1000,text:txt})
-      }
-    }
-    if(parsed.length){
-      lyrics=parsed.sort((a,b)=>a.time-b.time)
-      container.innerHTML=lyrics.map((l,i)=>'<p data-idx="'+i+'" data-time="'+l.time+'"><span class="ts">'+fmtTime(l.time)+'</span>'+l.text+'</p>').join('')
-      container.querySelectorAll('p[data-time]').forEach(p=>{
-        p.addEventListener('click',()=>{
-          audio.currentTime=parseFloat(p.dataset.time)
-        })
-      })
-    } else {
-      container.innerHTML='<p style="color:#d1d5db">暂无歌词</p>'
-    }
+    renderLyricsList(parseLRC(await res.text()))
   }catch{
     container.innerHTML='<p style="color:#d1d5db">暂无歌词</p>'
   }
